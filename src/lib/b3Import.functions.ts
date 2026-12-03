@@ -175,7 +175,7 @@ export const commitB3ImportFn = createServerFn({ method: "POST" })
         import_id: importRecord.id,
         workspace_id: data.workspaceId,
         row_index: row.index,
-        raw_row: row.raw as unknown as Json,
+        raw_row: row.raw as unknown as NonNullable<Json>,
         fingerprint: row.fingerprint,
         original_type: row.movementType,
         event: row.event,

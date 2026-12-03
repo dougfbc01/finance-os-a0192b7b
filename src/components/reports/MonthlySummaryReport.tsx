@@ -2,6 +2,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCurrency, formatDate } from "@/lib/format";
+import { MonthlySummaryQuestions } from "./MonthlySummaryQuestions";
 import type { Kpi, MonthlySummary, MonthStatus } from "@/services/MonthlySummaryService";
 
 export const MONTH_STATUS_LABELS: Record<MonthStatus, string> = {
@@ -69,6 +70,8 @@ export function MonthlySummaryReport({ summary }: { summary: MonthlySummary }) {
           </Card>
         ))}
       </div>
+
+      <MonthlySummaryQuestions key={s.monthKey} summary={s} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

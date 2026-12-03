@@ -55,6 +55,22 @@ export interface MonthlySummary {
   investments: { contributions: number; income: number; valuation: number; endValue: number; atCost: number };
 }
 
+/** Recorte explícito enviado à IA: somente dados já exibidos, sem IDs internos. */
+export interface MonthlySummaryAiProfile {
+  monthKey: string;
+  status: MonthStatus;
+  ready: boolean;
+  checklist: ChecklistItem[];
+  kpis: Kpi[];
+  bridge: NetWorthBridge;
+  categoryChanges: Omit<MonthlySummary["categoryChanges"][number], "id">[];
+  topExpenses: Omit<MonthlySummary["topExpenses"][number], "id">[];
+  unusual: Omit<MonthlySummary["unusual"][number], "id">[];
+  cards: Omit<MonthlySummary["cards"][number], "id">[];
+  budget: Omit<MonthlySummary["budget"][number], "key">[];
+  investments: MonthlySummary["investments"];
+}
+
 export interface BuildSummaryParams {
   year: number;
   /** 1-12 */
@@ -133,6 +149,24 @@ class MonthlySummaryServiceImpl extends BaseService {
     const upTo = movements.filter((m) => !m.deleted_at && m.transaction_date <= date);
     return InvestmentServiceImpl.filterInvestments(assets).filter((a) => !a.deleted_at)
       .reduce((s, a) => s + Math.max(0, AssetValuationServiceImpl.positionOf(a.id, upTo).cost ?? 0), 0);
+  }
+
+  /** Projeta somente o conteúdo visível do resumo, removendo identificadores internos. */
+  aiProfile(summary: MonthlySummary): MonthlySummaryAiProfile {
+    return {
+      monthKey: summary.monthKey,
+      status: summary.status,
+      ready: summary.ready,
+      checklist: summary.checklist.map((item) => ({ ...item })),
+      kpis: summary.kpis.map((kpi) => ({ ...kpi })),
+      bridge: { ...summary.bridge },
+      categoryChanges: summary.categoryChanges.map(({ label, current, previous, delta }) => ({ label, current, previous, delta })),
+      topExpenses: summary.topExpenses.map(({ description, date, amount, category }) => ({ description, date, amount, category })),
+      unusual: summary.unusual.map(({ description, date, amount, category, average }) => ({ description, date, amount, category, average })),
+      cards: summary.cards.map(({ label, purchases, paidInvoices, open }) => ({ label, purchases, paidInvoices, open })),
+      budget: summary.budget.map(({ label, planned, actual, difference }) => ({ label, planned, actual, difference })),
+      investments: { ...summary.investments },
+    };
   }
 
   build(p: BuildSummaryParams): MonthlySummary {

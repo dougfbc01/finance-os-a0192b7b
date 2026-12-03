@@ -35,6 +35,14 @@ describe("Resumo do mês", () => {
     expect(s.ready).toBe(false);
     expect(s.checklist.find((c) => c.key === "uncategorized")).toMatchObject({ ok: false, count: 3 });
   });
+  it("perfil da IA contém o mês, KPIs e patrimônio, sem IDs internos", () => {
+    const summary = S.build(base([mv({ type: MovementType.INCOME, amount: 1000 }), mv({ amount: 200, description: "Mercado" })]));
+    const profile = S.aiProfile(summary);
+    expect(profile).toMatchObject({ monthKey: "2026-03", bridge: summary.bridge, investments: summary.investments });
+    expect(profile.kpis).toEqual(summary.kpis);
+    expect(profile.topExpenses).toEqual([{ description: "Mercado", date: "2026-03-10", amount: 200, category: "Alimentação" }]);
+    expect(JSON.stringify(profile)).not.toContain(summary.topExpenses[0]!.id);
+  });
 });
 
 import { lastMonthsGrid, monthsToBatchClose } from "../MonthlySummaryService";
