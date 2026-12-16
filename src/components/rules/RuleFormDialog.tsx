@@ -153,8 +153,8 @@ export function RuleFormDialog({ open, onOpenChange, workspaceId, rule }: Props)
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <Label>Padrão (texto contido na descrição)</Label>
-            <Input {...form.register("text_pattern")} placeholder="ex.: uber, ifood, netflix" />
+            <Label htmlFor="rule-pattern">Padrão (texto contido na descrição)</Label>
+            <Input id="rule-pattern" {...form.register("text_pattern")} placeholder="ex.: uber, ifood, netflix" />
             {form.formState.errors.text_pattern && (
               <p className="text-xs text-destructive">
                 {form.formState.errors.text_pattern.message as string}
@@ -162,8 +162,9 @@ export function RuleFormDialog({ open, onOpenChange, workspaceId, rule }: Props)
             )}
           </div>
           <div className="space-y-1.5">
-            <Label>Contraparte (opcional)</Label>
+            <Label htmlFor="rule-counterparty">Contraparte (opcional)</Label>
             <Input
+              id="rule-counterparty"
               {...form.register("counterparty_pattern")}
               placeholder="ex.: Stephanie, Comunidade da Graça"
             />
@@ -173,12 +174,12 @@ export function RuleFormDialog({ open, onOpenChange, workspaceId, rule }: Props)
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Tipo (opcional)</Label>
+              <Label htmlFor="rule-movement-type">Tipo (opcional)</Label>
               <Select
                 value={form.watch("movement_type") || NONE}
                 onValueChange={(v) => form.setValue("movement_type", v === NONE ? "" : v)}
               >
-                <SelectTrigger>
+                <SelectTrigger id="rule-movement-type">
                   <SelectValue placeholder="—" />
                 </SelectTrigger>
                 <SelectContent>
@@ -192,12 +193,12 @@ export function RuleFormDialog({ open, onOpenChange, workspaceId, rule }: Props)
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Direção (opcional)</Label>
+              <Label htmlFor="rule-direction">Direção (opcional)</Label>
               <Select
                 value={form.watch("direction") || NONE}
                 onValueChange={(v) => form.setValue("direction", v === NONE ? "" : v)}
               >
-                <SelectTrigger>
+                <SelectTrigger id="rule-direction">
                   <SelectValue placeholder="—" />
                 </SelectTrigger>
                 <SelectContent>
@@ -210,7 +211,7 @@ export function RuleFormDialog({ open, onOpenChange, workspaceId, rule }: Props)
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Categoria</Label>
+              <Label htmlFor="rule-form-category">Categoria</Label>
               <Select
                 value={form.watch("category_id") || NONE}
                 onValueChange={(v) => {
@@ -218,7 +219,7 @@ export function RuleFormDialog({ open, onOpenChange, workspaceId, rule }: Props)
                   form.setValue("subcategory_id", "");
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger id="rule-form-category">
                   <SelectValue placeholder="—" />
                 </SelectTrigger>
                 <SelectContent>
@@ -232,13 +233,13 @@ export function RuleFormDialog({ open, onOpenChange, workspaceId, rule }: Props)
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Subcategoria</Label>
+              <Label htmlFor="rule-form-subcategory">Subcategoria</Label>
               <Select
                 value={form.watch("subcategory_id") || NONE}
                 onValueChange={(v) => form.setValue("subcategory_id", v === NONE ? "" : v)}
                 disabled={!categoryId}
               >
-                <SelectTrigger>
+                <SelectTrigger id="rule-form-subcategory">
                   <SelectValue placeholder="—" />
                 </SelectTrigger>
                 <SelectContent>
@@ -254,8 +255,9 @@ export function RuleFormDialog({ open, onOpenChange, workspaceId, rule }: Props)
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Prioridade</Label>
-              <Input type="number" {...form.register("priority")} />
+              <Label htmlFor="rule-priority">Prioridade</Label>
+              <Input id="rule-priority" type="number" {...form.register("priority")} />
+              {form.formState.errors.priority && <p className="text-xs text-destructive">Informe uma prioridade entre 0 e 1000.</p>}
             </div>
             <div className="space-y-1.5 flex items-end">
               <label className="flex items-center gap-2 text-sm">

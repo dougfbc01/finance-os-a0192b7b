@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Regras: busca e filtros combinados persistidos na URL, ações individuais identificadas e confirmação de exclusão; 577 testes aprovados, build automático OK e fluxo validado em tela com usuário temporário, incluindo celular. Sem alteração de regras financeiras ou migrations.
+
 - [x] Perguntas livres com IA no Resumo do mês selecionado, restritas ao dono e baseadas somente no resumo disponível; 570 testes, typecheck/build e fluxo real com AI Gateway validados em usuário temporário (docs/22).
 
 - [x] Patrimônio histórico (investimentos no fim do mês, passivo na data), Relatórios > Resumo do mês e Fechamentos (grade 12 meses, lote, gráfico, variação, o que mudou); docs/22.

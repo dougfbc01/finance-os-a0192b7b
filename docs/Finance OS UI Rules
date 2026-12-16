@@ -384,6 +384,8 @@ Sem necessidade de sair da página
 
 # Classificação Inteligente
 
+Na tela Regras de Classificação, combinar busca por padrão, contraparte, categoria e subcategoria (ignorando acentos, caixa e espaços repetidos) com filtros de categoria, situação, tipo e integridade. Preservar filtros na URL; informar quantidade exibida e estado sem resultados. Cada regra apresenta Editar e Excluir; a exclusão pede confirmação com o padrão da regra e não altera movimentações já classificadas. Reutilizar os Services e Hooks de edição e Soft Delete existentes.
+
 Quando usuário alterar:
 
 Categoria
