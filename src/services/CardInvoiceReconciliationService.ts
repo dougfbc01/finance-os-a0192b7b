@@ -250,6 +250,7 @@ class CardInvoiceReconciliationServiceImpl extends BaseService {
     movements: Movement[];
     officialTotal?: number | null;
     executedAt?: string;
+    confirmedMatches?: Array<{ itemKey: string; movementId: UUID }>;
   }): InvoiceReconciliationResult {
     const allLines = [...params.officialLines].sort(
       (a, b) => a.date.localeCompare(b.date) || a.index - b.index,
@@ -263,10 +264,26 @@ class CardInvoiceReconciliationServiceImpl extends BaseService {
 
     const used = new Set<UUID>();
     const items: InvoiceReconciliationItem[] = [];
+    // As inclusões humanas já confirmadas têm vínculo explícito com a linha.
+    // Revalida a evidência para não reaplicar a decisão a outro arquivo.
+    const confirmed = new Map<string, UUID>();
+    const reserved = new Set<UUID>();
+    for (const match of params.confirmedMatches ?? []) {
+      const line = lines.find((line) => `official:${line.index}` === match.itemKey);
+      const movement = movements.find((movement) => movement.id === match.movementId);
+      if (!line || !movement || reserved.has(movement.id) || movement.invoice_id !== params.invoiceId) continue;
+      if (line.date !== movement.transaction_date ||
+          Math.abs(Math.abs(line.amount) - Number(movement.amount)) > INVOICE_AMOUNT_TOLERANCE ||
+          normalizeText(line.description).trim() !== normalizeText(movement.description).trim() ||
+          (line.amount < 0) !== (movementDirection(movement) === "CREDIT")) continue;
+      confirmed.set(match.itemKey, movement.id);
+      reserved.add(movement.id);
+    }
 
     for (const line of lines) {
+      const confirmedId = confirmed.get(`official:${line.index}`);
       const scored = movements
-        .filter((m) => !used.has(m.id))
+        .filter((m) => !used.has(m.id) && (confirmedId ? m.id === confirmedId : !reserved.has(m.id)))
         .map((m) => this.scoreCandidate(line, m, params.invoiceId))
         .filter((s) => s.score >= INVOICE_MATCH_MIN_SCORE)
         .sort((a, b) => b.score - a.score || a.movement.id.localeCompare(b.movement.id));
@@ -520,11 +537,23 @@ class CardInvoiceReconciliationServiceImpl extends BaseService {
     const invoice = await CardInvoiceService.getById(params.invoiceId);
     if (!invoice) this.handleError(new Error("Fatura não encontrada."), "run");
     const movements = await this.loadMovements(invoice as CardInvoice);
+    const { data: actions, error } = await this.client.from("invoice_reconciliation_actions")
+      .select("item_key, after_state")
+      .eq("invoice_id", params.invoiceId)
+      .eq("action", "CREATE_MISSING_MOVEMENT")
+      .is("undone_at", null);
+    if (error) this.handleError(error, "run.confirmedMatches");
+    const confirmedMatches: Array<{ itemKey: string; movementId: UUID }> = [];
+    for (const action of actions ?? []) {
+      const after = action.after_state as { movement_id?: unknown };
+      if (typeof after?.movement_id === "string") confirmedMatches.push({ itemKey: action.item_key, movementId: after.movement_id });
+    }
     return CardInvoiceReconciliationServiceImpl.reconcile({
       invoiceId: (invoice as CardInvoice).id,
       cardId: (invoice as CardInvoice).card_id,
       officialLines: params.officialLines ?? [],
       movements,
+      confirmedMatches,
       officialTotal:
         params.officialTotal ??
         (params.officialLines?.length ? null : Number((invoice as CardInvoice).amount)),

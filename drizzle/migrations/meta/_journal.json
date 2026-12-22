@@ -36,6 +36,13 @@
       "when": 1794488760761,
       "tag": "0004_reset_reseed_and_backup_schema_version",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797967459729,
+      "tag": "0005_invoice_reconciliation_active_idempotency",
+      "breakpoints": true
     }
   ]
 }

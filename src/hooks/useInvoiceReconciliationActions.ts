@@ -1,6 +1,7 @@
 // Sprint 4.15A — Ações confirmadas da conciliação de fatura.
 // Cada mutação recarrega o histórico e as queries financeiras afetadas.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateFinancialQueries } from "./invalidate";
 import { CardInvoiceReconciliationActionService } from "@/services/CardInvoiceReconciliationActionService";
 import type { UUID } from "@/models";
 import type { ExecuteInvoiceActionInput } from "@/models/CardInvoiceReconciliationAction";
@@ -17,8 +18,7 @@ function useRefresh(invoiceId: UUID | undefined) {
   const qc = useQueryClient();
   return () => {
     qc.invalidateQueries({ queryKey: ["invoice_reconciliation_actions", invoiceId] });
-    qc.invalidateQueries({ queryKey: ["movements"] });
-    qc.invalidateQueries({ queryKey: ["card_invoices"] });
+    invalidateFinancialQueries(qc);
     qc.invalidateQueries({ queryKey: ["card_invoice", invoiceId] });
   };
 }

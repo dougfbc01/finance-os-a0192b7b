@@ -10,6 +10,8 @@
 //  - decisões humanas (ignorar / não são a mesma) persistem entre execuções.
 import { BaseService } from "./BaseService";
 import { MovementService } from "./MovementService";
+import { TransactionFingerprintService as FP } from "./TransactionFingerprintService";
+import { parseInstallment } from "./CardInvoiceReconciliationService";
 import { CardInvoiceService } from "./CardInvoiceService";
 
 import { ReconciliationDecisionService } from "./ReconciliationDecisionService";
@@ -18,6 +20,7 @@ import type {
   InvoiceReconciliationItem,
   InvoiceReconciliationResult,
   InvoiceReconciliationStatus,
+  OfficialInvoiceLine,
 } from "@/models/CardInvoiceReconciliation";
 import {
   UNDOABLE_ACTIONS,
@@ -201,6 +204,20 @@ class CardInvoiceReconciliationActionServiceImpl extends BaseService {
       is_reconciled:
         pending.length === 0 && Math.abs(result.difference) <= INVOICE_AMOUNT_TOLERANCE,
     };
+  }
+
+  /** Prioriza pendências sem esconder os itens já conferidos ou decididos. */
+  static needsAttention(item: InvoiceReconciliationItem): boolean {
+    if (item.decided) return false;
+    if (PENDING_STATUSES.includes(item.status) || item.status === "PARTIAL_MATCH" || item.status === "UNCLASSIFIED") return true;
+    return (item.status === "INTEREST_OR_FEE" || item.status === "REFUND_OR_REVERSAL") &&
+      (!item.official || !item.movement ||
+        Math.abs(item.amount_difference ?? 0) > INVOICE_AMOUNT_TOLERANCE ||
+        (item.date_diff_days ?? 0) > INVOICE_DATE_TOLERANCE_DAYS);
+  }
+
+  static prioritizeItems(items: InvoiceReconciliationItem[]): InvoiceReconciliationItem[] {
+    return [...items].sort((a, b) => Number(this.needsAttention(b)) - Number(this.needsAttention(a)));
   }
 
   static canUndo(
@@ -421,11 +438,17 @@ class CardInvoiceReconciliationActionServiceImpl extends BaseService {
 
   /** Regra pura: um lançamento existente já representa o item da fatura? */
   static matchesPayload(
-    m: Pick<Movement, "card_id" | "amount" | "transaction_date" | "deleted_at">,
+    m: Pick<Movement, "card_id" | "amount" | "transaction_date" | "deleted_at" | "description">,
     payload: CreateMissingMovementPayload,
   ): boolean {
     if (m.deleted_at) return false;
     if (m.card_id !== payload.cardId) return false;
+    if (!FP.normalize(m.description) || FP.normalize(m.description) !== FP.normalize(payload.description))
+      return false;
+    const existingInstallment = parseInstallment(m.description);
+    const incomingInstallment = parseInstallment(payload.description);
+    if (existingInstallment.installment !== incomingInstallment.installment ||
+        existingInstallment.total !== incomingInstallment.total) return false;
     if (Math.abs(Math.abs(Number(m.amount)) - Math.abs(Number(payload.amount))) > INVOICE_AMOUNT_TOLERANCE)
       return false;
     const diff =
@@ -435,6 +458,16 @@ class CardInvoiceReconciliationActionServiceImpl extends BaseService {
       ) /
       86_400_000;
     return diff <= INVOICE_DATE_TOLERANCE_DAYS;
+  }
+
+  static officialOccurrences(lines: OfficialInvoiceLine[], payload: CreateMissingMovementPayload): number {
+    return Math.max(1, lines.filter((line) => line.amount > 0 && this.matchesPayload({
+      card_id: payload.cardId,
+      description: line.description,
+      amount: line.amount,
+      transaction_date: line.date,
+      deleted_at: null,
+    }, payload)).length);
   }
 
   private static shiftDate(date: string, days: number): string {
@@ -447,6 +480,7 @@ class CardInvoiceReconciliationActionServiceImpl extends BaseService {
   private async findExistingMovement(
     workspaceId: UUID,
     payload: CreateMissingMovementPayload,
+    officialOccurrences = 1,
   ): Promise<Movement | null> {
     const Impl = CardInvoiceReconciliationActionServiceImpl;
     const movements = await MovementService.list(workspaceId, {
@@ -454,7 +488,11 @@ class CardInvoiceReconciliationActionServiceImpl extends BaseService {
       from: Impl.shiftDate(payload.transactionDate, -INVOICE_DATE_TOLERANCE_DAYS),
       to: Impl.shiftDate(payload.transactionDate, INVOICE_DATE_TOLERANCE_DAYS),
     });
-    return movements.find((m) => Impl.matchesPayload(m, payload)) ?? null;
+    if (!Number.isSafeInteger(officialOccurrences) || officialOccurrences < 1) {
+      throw new Error("Quantidade de cobranças inválida. Execute o diagnóstico novamente.");
+    }
+    const matching = movements.filter((m) => m.type === MovementType.EXPENSE && Impl.matchesPayload(m, payload));
+    return matching.length >= officialOccurrences ? matching[0] ?? null : null;
   }
 
   /**
@@ -483,7 +521,7 @@ class CardInvoiceReconciliationActionServiceImpl extends BaseService {
         if (!payload) this.handleError(new Error("Dados do lançamento ausentes."), "applyEffect");
         // Revalidação de duplicidade no momento do salvamento (a tela pode ter
         // sido aberta antes de uma importação criar o mesmo lançamento).
-        const existing = await this.findExistingMovement(input.workspaceId, payload!);
+        const existing = await this.findExistingMovement(input.workspaceId, payload!, input.officialOccurrences);
         if (existing) throw new AlreadyRegisteredError();
 
         const created = await MovementService.create({

@@ -119,7 +119,7 @@ function ConciliacaoFaturaPage() {
   const undoAction = useUndoInvoiceAction(invoiceId);
   const [rawResult, setRawResult] = useState<InvoiceReconciliationResult | null>(null);
   const [lastLines, setLastLines] = useState<OfficialInvoiceLine[] | undefined>(undefined);
-  const [statusFilter, setStatusFilter] = useState<InvoiceReconciliationStatus | "all">("all");
+  const [statusFilter, setStatusFilter] = useState<InvoiceReconciliationStatus | "all" | "pending">("all");
   const [selected, setSelected] = useState<InvoiceReconciliationItem | null>(null);
   const [actionItem, setActionItem] = useState<InvoiceReconciliationItem | null>(null);
   const [actionType, setActionType] = useState<InvoiceReconciliationActionType | null>(null);
@@ -143,9 +143,13 @@ function ConciliacaoFaturaPage() {
   );
 
   const items = useMemo(() => {
-    const all = result?.items ?? [];
+    const all = CardInvoiceReconciliationActionServiceImpl.prioritizeItems(result?.items ?? []);
+    if (statusFilter === "pending") return all.filter((item) => CardInvoiceReconciliationActionServiceImpl.needsAttention(item));
     return statusFilter === "all" ? all : all.filter((i) => i.status === statusFilter);
   }, [result, statusFilter]);
+
+  const attentionItems = useMemo(() => (result?.items ?? []).filter((item) =>
+    CardInvoiceReconciliationActionServiceImpl.needsAttention(item)), [result]);
 
   async function execute(officialLines?: OfficialInvoiceLine[]) {
     const data = await run.mutateAsync({ invoiceId, officialLines });
@@ -219,6 +223,7 @@ function ConciliacaoFaturaPage() {
         itemKey: createItem.key,
         action: "CREATE_MISSING_MOVEMENT",
         createPayload: payload,
+        officialOccurrences: CardInvoiceReconciliationActionServiceImpl.officialOccurrences(lastLines ?? [], payload),
         reason,
       });
       toast.success("Lançamento criado e vinculado à fatura.");
@@ -226,8 +231,6 @@ function ConciliacaoFaturaPage() {
       await execute(lastLines);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Não foi possível criar o lançamento.");
-      setCreateItem(null);
-      await execute(lastLines);
     }
   }
 
@@ -287,7 +290,7 @@ function ConciliacaoFaturaPage() {
               <input type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} />
             </label>
           </Button>
-          <Button size="sm" onClick={() => execute()} disabled={run.isPending}>
+          <Button size="sm" onClick={() => execute(lastLines)} disabled={run.isPending}>
             <RefreshCw className={`mr-2 h-4 w-4 ${run.isPending ? "animate-spin" : ""}`} />
             Executar diagnóstico
           </Button>
@@ -301,6 +304,17 @@ function ConciliacaoFaturaPage() {
 
       {result && (
         <>
+          {attentionItems.length > 0 && (
+            <section aria-label="Pendências da conciliação" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+              <div>
+                <h2 className="font-semibold text-destructive">{attentionItems.length} itens precisam de atenção</h2>
+                <p className="text-sm text-muted-foreground">Os itens não conferidos aparecem primeiro na lista. Revise e confirme cada correção.</p>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => setStatusFilter(statusFilter === "pending" ? "all" : "pending")}>
+                {statusFilter === "pending" ? "Mostrar todos os itens" : "Mostrar só pendências"}
+              </Button>
+            </section>
+          )}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <SummaryCard label="Valor oficial" value={formatCurrency(result.official_invoice_total)} />
             <SummaryCard label="Encontrado no sistema" value={formatCurrency(result.matched_total)} />
@@ -335,13 +349,14 @@ function ConciliacaoFaturaPage() {
           <div className="flex items-center gap-2">
             <Select
               value={statusFilter}
-              onValueChange={(v) => setStatusFilter(v as InvoiceReconciliationStatus | "all")}
+              onValueChange={(v) => setStatusFilter(v as InvoiceReconciliationStatus | "all" | "pending")}
             >
               <SelectTrigger className="w-64">
                 <SelectValue placeholder="Filtrar por situação" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todas as situações</SelectItem>
+                <SelectItem value="pending">Itens que precisam de atenção</SelectItem>
                 {Object.entries(INVOICE_RECONCILIATION_STATUS_LABELS).map(([k, label]) => (
                   <SelectItem key={k} value={k}>
                     {label}
@@ -371,7 +386,7 @@ function ConciliacaoFaturaPage() {
                     {items.map((item) => (
                       <tr
                         key={item.key}
-                        className="cursor-pointer border-b last:border-0 hover:bg-muted/40"
+                        className={`cursor-pointer border-b last:border-0 hover:bg-muted/40 ${CardInvoiceReconciliationActionServiceImpl.needsAttention(item) ? "bg-destructive/5" : ""}`}
                         onClick={() => setSelected(item)}
                       >
                         <td className="p-3">

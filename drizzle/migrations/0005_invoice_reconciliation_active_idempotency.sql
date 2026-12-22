@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS public.invoice_reconciliation_actions_idem_uidx;
+CREATE UNIQUE INDEX invoice_reconciliation_actions_idem_uidx ON public.invoice_reconciliation_actions (workspace_id, idempotency_key) WHERE undone_at IS NULL;

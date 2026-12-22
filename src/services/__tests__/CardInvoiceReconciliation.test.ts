@@ -113,6 +113,29 @@ describe("CardInvoiceReconciliationService", () => {
     expect(r.items[0].candidates.length).toBe(2);
   });
 
+  it("reconhece cobranças repetidas incluídas manualmente sem reutilizar o mesmo movimento", () => {
+    const r = Svc.reconcile({
+      invoiceId: INVOICE_ID,
+      officialLines: [line({ index: 0 }), line({ index: 1 }), line({ index: 2 })],
+      movements: [mov({ id: "original" }), mov({ id: "created-1" }), mov({ id: "created-2" })],
+      confirmedMatches: [{ itemKey: "official:1", movementId: "created-1" }, { itemKey: "official:2", movementId: "created-2" }],
+    });
+    expect(r.is_reconciled).toBe(true);
+    expect(r.difference).toBe(0);
+    expect(r.items.map((item) => item.movement?.id)).toEqual(["original", "created-1", "created-2"]);
+  });
+
+  it("não reaplica vínculo manual quando o arquivo mudou", () => {
+    const r = Svc.reconcile({
+      invoiceId: INVOICE_ID,
+      officialLines: [line({ index: 0, description: "OUTRA COMPRA" })],
+      movements: [mov({ id: "m1" }), mov({ id: "m2" })],
+      confirmedMatches: [{ itemKey: "official:0", movementId: "m1" }],
+    });
+    expect(r.items[0]?.movement).toBeNull();
+    expect(r.is_reconciled).toBe(false);
+  });
+
   it("parcelas iguais reforçam a correspondência", () => {
     const r = run(
       [line({ index: 0, description: "NOTEBOOK 3/10", installment: 3, installments_total: 10 })],

@@ -663,6 +663,8 @@ CANCELLED
 
 # Índices Obrigatórios
 
+Na auditoria `invoice_reconciliation_actions`, a unicidade de `(workspace_id, idempotency_key)` considera somente registros com `undone_at` vazio. Ações concluídas continuam idempotentes; tentativas falhas/desfeitas permanecem no histórico e não impedem nova confirmação. As policies existentes permanecem inalteradas.
+
 Accounts
 
 workspace_id

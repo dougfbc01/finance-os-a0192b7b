@@ -83,6 +83,16 @@ const payload: CreateMissingMovementPayload = {
 // ---------------------------------------------------------------------------
 
 describe("ações disponíveis", () => {
+  it("prioriza pendências ativas e encargos sem correspondente, preservando decididos no fim", () => {
+    const matched = item("MATCHED");
+    const missing = { ...item(), key: "missing" };
+    const fee = { ...item("INTEREST_OR_FEE"), key: "fee" };
+    const decided = { ...item(), key: "decided", decided: true as const };
+    expect(Svc.prioritizeItems([matched, decided, missing, fee]).map((i) => i.key)).toEqual(["missing", "fee", "official:0", "decided"]);
+    expect(Svc.needsAttention(matched)).toBe(false);
+    expect(Svc.needsAttention(decided)).toBe(false);
+    expect(Svc.needsAttention(fee)).toBe(true);
+  });
   it("oferece criar lançamento apenas em MISSING_IN_SYSTEM", () => {
     expect(Svc.availableActions(item("MISSING_IN_SYSTEM"))).toContain(
       "CREATE_MISSING_MOVEMENT",
@@ -113,6 +123,7 @@ describe("ações disponíveis", () => {
 describe("detecção de lançamento já existente", () => {
   const base = {
     card_id: "card-1",
+    description: "Mercado XYZ",
     amount: 350,
     transaction_date: "2026-08-10",
     deleted_at: null,
@@ -127,6 +138,17 @@ describe("detecção de lançamento já existente", () => {
     expect(Svc.matchesPayload({ ...base, card_id: "card-2" }, payload)).toBe(false);
     expect(Svc.matchesPayload({ ...base, amount: 351 }, payload)).toBe(false);
     expect(Svc.matchesPayload({ ...base, transaction_date: "2026-08-20" }, payload)).toBe(false);
+  });
+
+  it("não bloqueia estabelecimentos ou parcelas diferentes com o mesmo valor e data", () => {
+    expect(Svc.matchesPayload({ ...base, description: "Outro estabelecimento" }, payload)).toBe(false);
+    expect(Svc.matchesPayload({ ...base, description: "Mercado XYZ 1/3" }, { ...payload, description: "Mercado XYZ 2/3" })).toBe(false);
+  });
+
+  it("conta cobranças repetidas evidenciadas no arquivo oficial", () => {
+    const official = item().official!;
+    expect(Svc.officialOccurrences([official, { ...official, index: 1 }], payload)).toBe(2);
+    expect(Svc.officialOccurrences([official, { ...official, index: 1, description: "Outro estabelecimento" }], payload)).toBe(1);
   });
 });
 
@@ -247,11 +269,24 @@ describe("criação do lançamento faltante", () => {
 
   it("bloqueia a criação quando o lançamento já existe", async () => {
     movementApi.list.mockResolvedValue([
-      { card_id: "card-1", amount: 350, transaction_date: "2026-08-10", deleted_at: null },
+      { card_id: "card-1", description: "Mercado XYZ", type: "EXPENSE", amount: 350, transaction_date: "2026-08-10", deleted_at: null },
     ]);
     const { svc } = service({ id: "act-2" });
     await expect(svc.execute(input)).rejects.toBeInstanceOf(AlreadyRegisteredError);
     expect(movementApi.create).not.toHaveBeenCalled();
+  });
+
+  it("permite incluir a segunda cobrança igual sem ultrapassar as ocorrências oficiais", async () => {
+    const existing = { id: "old", card_id: "card-1", description: "Mercado XYZ", type: "EXPENSE", amount: 350, transaction_date: "2026-08-10", deleted_at: null };
+    movementApi.list.mockResolvedValue([existing]);
+    movementApi.create.mockResolvedValue({ ...existing, id: "new", invoice_id: "inv-1" });
+    movementApi.getById.mockResolvedValue({ ...existing, id: "new", invoice_id: "inv-1" });
+    const { svc } = service({ id: "act-repeat" });
+    await svc.execute({ ...input, officialOccurrences: 2 });
+    expect(movementApi.create).toHaveBeenCalledTimes(1);
+    movementApi.list.mockResolvedValue([existing, { ...existing, id: "new" }]);
+    await expect(svc.execute({ ...input, officialOccurrences: 2 })).rejects.toBeInstanceOf(AlreadyRegisteredError);
+    expect(movementApi.create).toHaveBeenCalledTimes(1);
   });
 });
 

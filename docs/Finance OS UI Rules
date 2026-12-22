@@ -260,6 +260,8 @@ Automaticamente.
 
 # Faturas
 
+Na conciliação, itens que precisam de atenção aparecem primeiro, com destaque e filtro rápido no início. Reexecutar o diagnóstico mantém o arquivo oficial carregado. A inclusão é manual e confirmada; cobranças iguais são permitidas somente até a quantidade de ocorrências do arquivo, revalidada nos lançamentos existentes. Uma falha mantém o formulário aberto e permite nova tentativa, sem remover a auditoria.
+
 Nunca possuem saldo gravado.
 
 Sempre mostrar:

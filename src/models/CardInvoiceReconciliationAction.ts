@@ -89,6 +89,8 @@ export interface ExecuteInvoiceActionInput {
   reason?: string | null;
   /** Sprint 4.15B — dados revisados pelo usuário para o lançamento faltante. */
   createPayload?: CreateMissingMovementPayload;
+  /** Quantidade de ocorrências equivalentes no arquivo oficial selecionado. */
+  officialOccurrences?: number;
 }
 
 /**
